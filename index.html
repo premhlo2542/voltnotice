@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>บันทึกแรงดันไฟฟ้า</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root {
+  --bg: #E9EDF1;
+  --surface: #FFFFFF;
+  --ink: #1D2732;
+  --muted: #5B6875;
+  --line: #CDD5DD;
+  --body: #F2C230;        /* meter casing yellow */
+  --body-edge: #C99A12;
+  --lcd: #C7D2B4;
+  --lcd-ink: #1F2B1B;
+  --lcd-dim: #8E9B7C;
+  --danger: #B3261E;
+  --focus: #1F6FEB;
+  --row-alt: #F5F7F9;
+  color-scheme: light;
+  box-sizing: border-box;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14181D;
+    --surface: #1E252D;
+    --ink: #E5EAEF;
+    --muted: #9AA6B2;
+    --line: #34404C;
+    --body: #D9AC22;
+    --body-edge: #9C7A10;
+    --lcd: #A9B595;
+    --lcd-ink: #1A2416;
+    --lcd-dim: #75815F;
+    --danger: #F2867E;
+    --focus: #6EA8FF;
+    --row-alt: #232B34;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14181D; --surface: #1E252D; --ink: #E5EAEF; --muted: #9AA6B2; --line: #34404C;
+  --body: #D9AC22; --body-edge: #9C7A10; --lcd: #A9B595; --lcd-ink: #1A2416; --lcd-dim: #75815F;
+  --danger: #F2867E; --focus: #6EA8FF; --row-alt: #232B34; color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: inherit; }
+html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Chakra Petch", "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif;
+  font-size: 1rem;
+  line-height: 1.55;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 1.5rem 1rem 3rem; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.25rem; }
+h1 { font-size: 1.6rem; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
+.sync { font-size: 0.85rem; color: var(--muted); }
+
+/* Meter */
+.meter {
+  background: var(--body);
+  border: 2px solid var(--body-edge);
+  border-radius: 22px;
+  padding: 1.1rem;
+  box-shadow: inset 0 -6px 0 var(--body-edge);
+}
+.lcd {
+  background: var(--lcd);
+  color: var(--lcd-ink);
+  border-radius: 10px;
+  border: 3px solid #2A2F25;
+  padding: 0.9rem 1.1rem 0.8rem;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: end;
+  gap: 0.25rem 1rem;
+  box-shadow: inset 0 3px 8px rgba(0,0,0,0.18);
+}
+.lcd .clock {
+  font-size: clamp(2.6rem, 11vw, 4.6rem);
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+.lcd .date { grid-column: 1 / -1; font-size: 1rem; font-weight: 500; }
+.lcd .last { text-align: right; font-size: 0.9rem; color: var(--lcd-ink); }
+.lcd .last strong { display: block; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.lcd .last .none { color: var(--lcd-dim); }
+
+.entry {
+  margin-top: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.4fr) auto;
+  gap: 0.75rem;
+  align-items: end;
+}
+.field label { display: block; font-size: 0.9rem; font-weight: 600; color: #2A2108; margin-bottom: 0.25rem; }
+.field input {
+  width: 100%;
+  font: inherit;
+  font-size: 1.15rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 10px;
+  border: 2px solid #2A2F25;
+  background: #FFFDF5;
+  color: #1D2732;
+}
+.vin { display: flex; gap: 0.4rem; }
+.vin input { flex: 1; min-width: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.vin select { font: inherit; font-size: 1.1rem; font-weight: 700; padding: 0.6rem 0.5rem; border-radius: 10px; border: 2px solid #2A2F25; background: #2A2F25; color: #F2C230; cursor: pointer; color-scheme: dark; }
+.btn-rec {
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 700;
+  padding: 0.7rem 1.4rem;
+  border-radius: 999px;
+  border: 2px solid #2A2F25;
+  background: #2A2F25;
+  color: #F2C230;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-rec:active { transform: translateY(1px); }
+.timeopt { margin-top: 0.8rem; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.chk { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; color: #2A2108; cursor: pointer; }
+.chk input { width: 1.2rem; height: 1.2rem; accent-color: #2A2F25; }
+.timeopt .when {
+  font: inherit; font-size: 1.05rem; font-variant-numeric: tabular-nums;
+  padding: 0.5rem 0.7rem; border-radius: 10px; border: 2px solid #2A2F25;
+  background: #FFFDF5; color: #1D2732; color-scheme: light;
+}
+.timeopt .when[hidden] { display: none; }
+.btn-now { font: inherit; font-size: 0.9rem; font-weight: 600; padding: 0.45rem 0.8rem; border-radius: 8px; border: 2px solid #2A2F25; background: transparent; color: #2A2108; cursor: pointer; }
+.btn-now[hidden] { display: none; }
+.hint { margin: 0.6rem 0 0; font-size: 0.85rem; color: #3B300B; min-height: 1.3em; }
+.hint.err { color: #7A1510; font-weight: 600; }
+
+/* Log */
+.log { margin-top: 2rem; }
+.log-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+h2 { font-size: 1.2rem; margin: 0; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+.btn {
+  font: inherit; font-size: 0.95rem; font-weight: 600;
+  padding: 0.5rem 1rem; border-radius: 8px; cursor: pointer;
+  border: 1.5px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.btn.primary { background: #1E7145; border-color: #1E7145; color: #fff; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.stats { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; font-size: 0.95rem; color: var(--muted); margin-bottom: 0.75rem; }
+.stats b { color: var(--ink); font-variant-numeric: tabular-nums; font-weight: 600; }
+.table-box { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 0.55rem 0.8rem; text-align: left; white-space: nowrap; }
+th { font-size: 0.85rem; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+tbody tr:nth-child(even) { background: var(--row-alt); }
+td.num { text-align: right; font-weight: 600; }
+th.num { text-align: right; }
+td.note { white-space: normal; min-width: 8rem; color: var(--muted); }
+.del { font: inherit; background: none; border: none; color: var(--muted); cursor: pointer; padding: 0.2rem 0.4rem; border-radius: 6px; font-size: 1.1rem; line-height: 1; }
+.del:hover { color: var(--danger); }
+.empty { padding: 2rem 1rem; text-align: center; color: var(--muted); }
+:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+
+@media (max-width: 620px) {
+  .entry { grid-template-columns: 1fr; }
+  .btn-rec { width: 100%; }
+  .lcd { grid-template-columns: 1fr; }
+  .lcd .last { text-align: left; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  tr.fresh td { animation: flash 1.2s ease-out; }
+  @keyframes flash { from { background: rgba(242,194,48,0.45); } to { background: transparent; } }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>บันทึกแรงดันไฟฟ้า</h1>
+    <span class="sync" id="sync">บันทึกในเบราว์เซอร์นี้</span>
+  </header>
+
+  <section class="meter" aria-label="บันทึกค่าใหม่">
+    <div class="lcd">
+      <div class="clock" id="clock" aria-live="off">--:--:--</div>
+      <div class="last" id="last"><span class="none">ยังไม่มีค่า</span></div>
+      <div class="date" id="date"></div>
+    </div>
+
+    <div class="entry">
+      <div class="field">
+        <label for="volt">แรงดัน</label>
+        <div class="vin">
+          <input id="volt" type="number" inputmode="decimal" step="any" placeholder="220.0" autocomplete="off">
+          <select id="unit" aria-label="หน่วย">
+            <option value="mV">mV</option>
+            <option value="V" selected>V</option>
+            <option value="kV">kV</option>
+          </select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="note">หมายเหตุ (ไม่บังคับ)</label>
+        <input id="note" type="text" placeholder="เช่น ตู้ MDB เฟส L1" autocomplete="off" maxlength="200">
+      </div>
+      <button class="btn-rec" id="rec" type="button">บันทึกค่า</button>
+    </div>
+    <div class="timeopt">
+      <label class="chk"><input type="checkbox" id="manual"> กำหนดวันที่และเวลาเอง</label>
+      <input class="when" id="when" type="datetime-local" step="1" aria-label="วันที่และเวลาที่วัด" hidden>
+      <button class="btn-now" id="setnow" type="button" hidden>ใช้เวลาตอนนี้</button>
+    </div>
+    <p class="hint" id="hint">กด Enter เพื่อบันทึก เวลาจะถูกจับ ณ วินาทีที่กด หรือเลือกกำหนดเวลาเอง</p>
+  </section>
+
+  <section class="log">
+    <div class="log-head">
+      <h2>รายการที่บันทึก</h2>
+      <div class="actions">
+        <button class="btn primary" id="export" type="button">ส่งออกเป็น Excel</button>
+        <button class="btn danger" id="clear" type="button">ล้างทั้งหมด</button>
+      </div>
+    </div>
+    <div class="stats" id="stats"></div>
+    <div class="table-box">
+      <table>
+        <thead>
+          <tr><th>#</th><th>วันที่</th><th>เวลา</th><th class="num">แรงดัน</th><th>หมายเหตุ</th><th><span class="sr" aria-label="ลบ"></span></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div class="empty" id="empty">ยังไม่มีข้อมูล ใส่ค่าแรงดันด้านบนแล้วกด “บันทึกค่า”</div>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const pad = (n) => String(n).padStart(2, "0");
+  const fmtDate = (d) => pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear();
+  const fmtTime = (d) => pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":" + pad(d.getSeconds());
+  const fmtV = (v) => Number(v).toLocaleString("en-US", { maximumFractionDigits: 3, minimumFractionDigits: 1 });
+  const UNITS = { mV: 0.001, V: 1, kV: 1000 };
+  const unitOf = (r) => (UNITS[r.unit] ? r.unit : "V");
+  const currentUnit = () => (UNITS[$("unit").value] ? $("unit").value : "V");
+  const toVolts = (r) => Math.round(r.v * UNITS[unitOf(r)] * 1e9) / 1e9;
+  const thaiDays = ["อาทิตย์", "จันทร์", "อังคาร", "พุธ", "พฤหัสบดี", "ศุกร์", "เสาร์"];
+
+  /* ---------- live clock ---------- */
+  function tick() {
+    const d = new Date();
+    $("clock").textContent = fmtTime(d);
+    $("date").textContent = "วัน" + thaiDays[d.getDay()] + " " + fmtDate(d);
+  }
+  tick();
+  setTimeout(function loop() { tick(); setTimeout(loop, 1000 - (Date.now() % 1000) + 5); }, 1000 - (Date.now() % 1000) + 5);
+
+  /* ---------- storage ---------- */
+  const LS_KEY = "voltlog.readings.v1";
+  let readings = [];          // {id, ts, v, note}
+  let coll = null;            // db collection when available
+  let freshId = null;
+
+  function loadLocal() {
+    try { const r = localStorage.getItem(LS_KEY); const a = r ? JSON.parse(r) : []; return Array.isArray(a) ? a : []; }
+    catch (e) { return []; }
+  }
+  function saveLocal() {
+    try { localStorage.setItem(LS_KEY, JSON.stringify(readings)); } catch (e) {}
+  }
+  readings = loadLocal();
+
+  const newId = () => Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+
+  async function addReading(r) {
+    if (coll) {
+      readings.push(r); render();
+      try { await coll.doc(r.id).set({ ts: r.ts, v: r.v, unit: unitOf(r), note: r.note }); }
+      catch (e) { showHint("บันทึกขึ้นระบบไม่สำเร็จ ลองอีกครั้ง", true); }
+    } else {
+      readings.push(r); saveLocal(); render();
+    }
+  }
+  async function removeReading(id) {
+    readings = readings.filter((r) => r.id !== id); render();
+    if (coll) { try { await coll.doc(id).delete(); } catch (e) { showHint("ลบไม่สำเร็จ ลองอีกครั้ง", true); } }
+    else saveLocal();
+  }
+  async function clearAll() {
+    const ids = readings.map((r) => r.id);
+    readings = []; render();
+    if (coll) {
+      for (const id of ids) { try { await coll.doc(id).delete(); } catch (e) {} }
+    } else saveLocal();
+  }
+
+  /* ---------- connect to artifact storage (per-person, private) ---------- */
+  (async function connect() {
+    if (!window.claude || typeof window.claude.use !== "function") return;
+    try {
+      const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
+      const uid = user ? await user.id() : null;
+      if (!db || !uid) return;
+      const c = db.doc("data/users/" + uid + "/voltlog").collection("readings");
+      $("sync").textContent = "กำลังเชื่อมต่อ…";
+      let first = true;
+      const timer = setTimeout(() => { if (first) $("sync").textContent = "ยังเชื่อมต่อไม่ได้ ข้อมูลเก็บในเบราว์เซอร์นี้"; }, 10000);
+      c.onSnapshot(async (snap) => {
+        const remote = snap.docs.map((d) => { const x = d.data() || {}; return { id: d.id, ts: Number(x.ts), v: Number(x.v), note: String(x.note || ""), unit: UNITS[x.unit] ? x.unit : "V" }; })
+          .filter((r) => isFinite(r.ts) && isFinite(r.v));
+        if (first) {
+          first = false; clearTimeout(timer);
+          coll = c;
+          $("sync").textContent = "บันทึกอัตโนมัติในบัญชีของคุณ";
+          // move any readings saved in this browser into the account
+          const local = loadLocal();
+          const have = new Set(remote.map((r) => r.id));
+          const toMove = local.filter((r) => !have.has(r.id));
+          readings = remote.concat(toMove);
+          render();
+          let ok = true;
+          for (const r of toMove) {
+            try { await c.doc(r.id).set({ ts: r.ts, v: r.v, unit: unitOf(r), note: r.note || "" }); } catch (e) { ok = false; }
+          }
+          if (ok) { try { localStorage.removeItem(LS_KEY); } catch (e) {} }
+          return;
+        }
+        readings = remote; render();
+      }, () => {
+        clearTimeout(timer); coll = null;
+        $("sync").textContent = "บันทึกในเบราว์เซอร์นี้";
+      });
+    } catch (e) { /* stay local */ }
+  })();
+
+  /* ---------- render ---------- */
+  function render() {
+    const list = readings.slice().sort((a, b) => a.ts - b.ts);
+    const tbody = $("rows");
+    tbody.textContent = "";
+    list.forEach((r, i) => {
+      const d = new Date(r.ts);
+      const tr = document.createElement("tr");
+      if (r.id === freshId) tr.className = "fresh";
+      const cells = [String(i + 1), fmtDate(d), fmtTime(d), fmtV(r.v) + " " + unitOf(r), r.note || ""];
+      cells.forEach((txt, k) => {
+        const td = document.createElement("td");
+        td.textContent = txt;
+        if (k === 3) td.className = "num";
+        if (k === 4) td.className = "note";
+        tr.appendChild(td);
+      });
+      const td = document.createElement("td");
+      const b = document.createElement("button");
+      b.className = "del"; b.type = "button"; b.textContent = "×";
+      b.setAttribute("aria-label", "ลบรายการที่ " + (i + 1));
+      b.addEventListener("click", () => removeReading(r.id));
+      td.appendChild(b); tr.appendChild(td);
+      tbody.appendChild(tr);
+    });
+    freshId = null;
+    $("empty").hidden = list.length > 0;
+    $("clear").disabled = list.length === 0;
+    $("export").disabled = list.length === 0;
+
+    const last = list[list.length - 1];
+    const lastBox = $("last");
+    lastBox.textContent = "";
+    if (last) {
+      const s = document.createElement("span"); s.textContent = "ค่าล่าสุด";
+      const st = document.createElement("strong"); st.textContent = fmtV(last.v) + " " + unitOf(last);
+      lastBox.append(s, st);
+    } else {
+      const s = document.createElement("span"); s.className = "none"; s.textContent = "ยังไม่มีค่า";
+      lastBox.appendChild(s);
+    }
+
+    const stats = $("stats");
+    stats.textContent = "";
+    if (list.length) {
+      const su = currentUnit();
+      const vs = list.map((r) => toVolts(r) / UNITS[su]);
+      const items = [
+        ["จำนวน", list.length + " ค่า"],
+        ["ต่ำสุด", fmtV(Math.min(...vs)) + " " + su],
+        ["สูงสุด", fmtV(Math.max(...vs)) + " " + su],
+        ["เฉลี่ย", fmtV(vs.reduce((a, b) => a + b, 0) / vs.length) + " " + su],
+      ];
+      items.forEach(([k, v]) => {
+        const span = document.createElement("span");
+        span.append(k + " ");
+        const b = document.createElement("b"); b.textContent = v;
+        span.appendChild(b); stats.appendChild(span);
+      });
+    }
+  }
+  render();
+
+  /* ---------- entry ---------- */
+  let hintTimer = null;
+  const defaultHint = "กด Enter เพื่อบันทึก เวลาจะถูกจับ ณ วินาทีที่กด หรือเลือกกำหนดเวลาเอง";
+  function showHint(msg, isErr) {
+    const h = $("hint");
+    h.textContent = msg; h.classList.toggle("err", !!isErr);
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => { h.textContent = defaultHint; h.classList.remove("err"); }, 4000);
+  }
+
+  function toLocalInput(d) {
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + "T" + fmtTime(d);
+  }
+  function parseLocalInput(s) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(s || "");
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] || 0));
+    return isNaN(d.getTime()) ? null : d.getTime();
+  }
+  $("manual").addEventListener("change", () => {
+    const on = $("manual").checked;
+    $("when").hidden = !on; $("setnow").hidden = !on;
+    if (on) { if (!$("when").value) $("when").value = toLocalInput(new Date()); $("when").focus(); }
+    showHint(on ? "จะบันทึกด้วยวันที่และเวลาที่คุณกำหนด" : defaultHint);
+  });
+  $("setnow").addEventListener("click", () => { $("when").value = toLocalInput(new Date()); });
+  $("when").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); record(); } });
+
+  function record() {
+    let ts = Math.floor(Date.now() / 1000) * 1000; // exact to the second
+    if ($("manual").checked) {
+      const t = parseLocalInput($("when").value);
+      if (t === null) { showHint("ใส่วันที่และเวลาให้ครบก่อนบันทึก", true); $("when").focus(); return; }
+      ts = t;
+    }
+    const raw = $("volt").value.trim();
+    const v = parseFloat(raw);
+    if (raw === "" || !isFinite(v)) { showHint("ใส่ค่าแรงดันเป็นตัวเลขก่อนบันทึก", true); $("volt").focus(); return; }
+    const r = { id: newId(), ts, v, unit: currentUnit(), note: $("note").value.trim() };
+    freshId = r.id;
+    addReading(r);
+    showHint("บันทึกแล้ว " + fmtV(v) + " " + currentUnit() + " เวลา " + fmtDate(new Date(ts)) + " " + fmtTime(new Date(ts)));
+    $("volt").value = "";
+    $("volt").focus();
+  }
+  $("rec").addEventListener("click", record);
+  try { const u = localStorage.getItem("voltlog.unit"); if (UNITS[u]) { $("unit").value = u; render(); } } catch (e) {}
+  $("unit").addEventListener("change", () => {
+    try { localStorage.setItem("voltlog.unit", currentUnit()); } catch (e) {}
+    render();
+  });
+  ["volt", "note"].forEach((id) => $(id).addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); record(); } }));
+
+  $("clear").addEventListener("click", () => {
+    if (!readings.length) return;
+    if (confirm("ลบข้อมูลทั้งหมด " + readings.length + " รายการ? ย้อนกลับไม่ได้")) clearAll();
+  });
+
+  /* ---------- Excel export ---------- */
+  let downloads = null;
+  (async () => {
+    try { if (window.claude && window.claude.use) downloads = await window.claude.use("downloads"); } catch (e) {}
+  })();
+
+  // Excel serial number from local date/time components (no timezone drift)
+  function excelSerial(d) {
+    return (Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()) - Date.UTC(1899, 11, 30)) / 86400000;
+  }
+
+  function buildWorkbook() {
+    const list = readings.slice().sort((a, b) => a.ts - b.ts);
+    const aoa = [["ลำดับ", "วันที่", "เวลา", "วันที่และเวลา", "ค่าที่วัด", "หน่วย", "แรงดันไฟฟ้า (V)", "หมายเหตุ"]];
+    list.forEach((r, i) => {
+      const d = new Date(r.ts);
+      const s = excelSerial(d);
+      aoa.push([i + 1, Math.floor(s), s - Math.floor(s), s, r.v, unitOf(r), toVolts(r), r.note || ""]);
+    });
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (let row = 1; row < aoa.length; row++) {
+      const a = (c) => XLSX.utils.encode_cell({ r: row, c });
+      ws[a(1)].z = "dd/mm/yyyy";
+      ws[a(2)].z = "hh:mm:ss";
+      ws[a(3)].z = "dd/mm/yyyy hh:mm:ss";
+      ws[a(4)].z = "0.000";
+      ws[a(6)].z = "0.000###";
+    }
+    ws["!cols"] = [{ wch: 7 }, { wch: 12 }, { wch: 10 }, { wch: 20 }, { wch: 12 }, { wch: 8 }, { wch: 16 }, { wch: 30 }];
+    ws["!autofilter"] = { ref: "A1:H" + aoa.length };
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Voltage Log");
+    return XLSX.write(wb, { bookType: "xlsx", type: "array" });
+  }
+
+  $("export").addEventListener("click", async () => {
+    if (!readings.length) return;
+    if (typeof XLSX === "undefined") { showHint("โหลดตัวสร้างไฟล์ Excel ไม่สำเร็จ รีเฟรชหน้าแล้วลองใหม่", true); return; }
+    const n = new Date();
+    const filename = "voltage-log-" + n.getFullYear() + pad(n.getMonth() + 1) + pad(n.getDate()) + "-" + pad(n.getHours()) + pad(n.getMinutes()) + pad(n.getSeconds()) + ".xlsx";
+    const buf = buildWorkbook();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    if (downloads) {
+      try { await downloads.save({ filename, data: blob }); showHint("ส่งออกแล้ว: " + filename); }
+      catch (e) {
+        const code = e && e.code;
+        if (code === "declined") showHint("ยกเลิกการบันทึกไฟล์");
+        else if (code === "rate_limited") showHint("มีหน้าต่างบันทึกไฟล์เปิดอยู่ ลองอีกครั้งในอีกสักครู่", true);
+        else if (code === "host_unavailable") showHint("แอปนี้บันทึกไฟล์ไม่ได้ เปิดหน้านี้ในเบราว์เซอร์หรือคอมพิวเตอร์แทน", true);
+        else showHint("ส่งออกไม่สำเร็จ (" + (code || "unknown") + ")", true);
+      }
+    } else {
+      // opened outside claude.ai: plain browser download
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showHint("ส่งออกแล้ว: " + filename);
+    }
+  });
+})();
+</script>
+</body>
+</html>
